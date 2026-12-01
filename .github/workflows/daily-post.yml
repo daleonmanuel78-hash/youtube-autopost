@@ -1,23 +1,40 @@
 name: Daily YouTube Post (Scheduled)
 
-# Live Mode (the toggle in the Admin Panel) controls whether this actually
-# runs. Calls daily-post with mode:'schedule' — the app itself queues each
-# video with YouTube's own publishAt scheduling, so it goes live at exactly
-# your configured target-country time regardless of when this ping fires.
-# Running once daily with a comfortable lead time is enough; unlike the
-# old design, precise timing no longer matters here.
+# Runs the job directly on GitHub's runner (no Render, no PC needed).
+# The Live Mode toggle in the Admin Panel still works: it enables/disables
+# this workflow through the GitHub API.
 on:
   schedule:
     - cron: '0 10 * * *'
   workflow_dispatch: {}
 
+concurrency:
+  group: youtube-autopost-daily-post
+  cancel-in-progress: false
+
 jobs:
-  trigger:
+  run:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Queue scheduled posts
-        run: |
-          curl -f -X POST "https://youtube-autopost-ii0e.onrender.com/api/admin/daily-post" \
-            -H "Content-Type: application/json" \
-            -H "x-admin-secret: ${{ secrets.ADMIN_SECRET }}" \
-            -d '{"mode":"schedule"}'
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run daily-post
+        run: npx --yes tsx@4.19.2 scripts/run-job.mjs daily-post
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
