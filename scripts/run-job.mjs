@@ -14,9 +14,13 @@
 import { randomBytes } from 'node:crypto';
 
 const JOBS = {
-  'daily-post': { file: '../pages/api/admin/daily-post.js', body: { mode: 'schedule' }, needs: [] },
-  'generate-seo': { file: '../pages/api/admin/generate-seo.js', body: { count: 10 }, needs: ['GEMINI_API_KEY'] },
-  'refresh-analytics': { file: '../pages/api/admin/refresh-analytics.js', body: {}, needs: [] },
+  // strict: a single failed line marks the whole run red.
+  // Non-strict jobs only go red on a fatal error — a single video failing
+  // (e.g. a temporary Gemini "503 high demand") is simply retried on the next
+  // daily run, so it shouldn't show up as a failed run.
+  'daily-post': { file: '../pages/api/admin/daily-post.js', body: { mode: 'schedule' }, needs: [], strict: true },
+  'generate-seo': { file: '../pages/api/admin/generate-seo.js', body: { count: 10 }, needs: ['GEMINI_API_KEY'], strict: false },
+  'refresh-analytics': { file: '../pages/api/admin/refresh-analytics.js', body: {}, needs: [], strict: false },
 };
 
 const [jobName, bodyArg] = process.argv.slice(2);
@@ -78,5 +82,10 @@ console.log(`=== ${jobName} finished (HTTP-equivalent status ${statusCode}) ===`
 
 // Fail the Actions run (red X + GitHub's failure email) on real problems,
 // so a broken run never goes unnoticed.
-const hadFailureLine = log.some((l) => typeof l === 'string' && (l.startsWith('✗') || l.startsWith('Fatal error')));
-if (statusCode !== 200 || hadFailureLine) process.exit(1);
+const isFatal = (l) => typeof l === 'string' && l.startsWith('Fatal error');
+const isItemFailure = (l) => typeof l === 'string' && l.startsWith('✗');
+const failed = statusCode !== 200 || log.some(isFatal) || (job.strict && log.some(isItemFailure));
+if (!failed && log.some(isItemFailure)) {
+  console.log('Note: some items failed but will be retried on the next run. Run is not marked as failed.');
+}
+if (failed) process.exit(1);
