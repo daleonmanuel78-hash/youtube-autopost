@@ -78,6 +78,9 @@ export default async function handler(req, res) {
         title: v.original_title,
         is_short: v.is_short,
         created_at: v.created_at,
+        // Real upload date: when the worker pushed it to YouTube (post_queue row).
+        // v.created_at is only when the file was imported from Dropbox, so it can't be used for sorting.
+        uploaded_at: (resolvedStatus === 'public' || resolvedStatus === 'private' || resolvedStatus === 'scheduled') ? (queue?.created_at || null) : null,
         resolved_status: resolvedStatus,
         is_posted: resolvedStatus === 'public' || resolvedStatus === 'private' || resolvedStatus === 'scheduled',
         youtube_video_id: queue?.youtube_video_id || null,
@@ -104,6 +107,7 @@ export default async function handler(req, res) {
         is_short: u.is_short === true,
         custom_thumbnail_url: u.custom_thumbnail_url || null,
         created_at: u.created_at,
+        uploaded_at: u.status === 'posted' ? u.created_at : null,
         resolved_status: resolvedStatus,
         is_posted: resolvedStatus === 'public' || resolvedStatus === 'private' || resolvedStatus === 'scheduled',
         youtube_video_id: u.youtube_video_id,
@@ -113,7 +117,9 @@ export default async function handler(req, res) {
       };
     });
 
-    const videos = [...enrichedManual, ...enrichedLibrary].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const videos = [...enrichedManual, ...enrichedLibrary].sort(
+      (a, b) => new Date(b.uploaded_at || b.created_at) - new Date(a.uploaded_at || a.created_at)
+    );
 
     res.status(200).json({ videos, needsCategory: false });
   } catch (err) {
