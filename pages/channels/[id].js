@@ -124,13 +124,28 @@ export default function ChannelDetail({ channel, categories, channels, subscribe
   const longform = statusFilteredVideos.filter((v) => v.is_short !== true);
   const activeList = tab === 'short' ? shorts : longform;
 
+  // Sorting uses the real upload date (uploaded_at). Videos that were never
+  // uploaded (drafts) have no date, so they always sink to the bottom for the
+  // date-based sorts instead of being mixed in.
+  const uploadTime = (v) => (v.uploaded_at ? new Date(v.uploaded_at).getTime() : null);
+  const byDate = (dir) => (a, b) => {
+    const ta = uploadTime(a);
+    const tb = uploadTime(b);
+    if (ta === null && tb === null) return 0;
+    if (ta === null) return 1;
+    if (tb === null) return -1;
+    return dir === 'asc' ? ta - tb : tb - ta;
+  };
   const sorted = [...activeList].sort((a, b) => {
     if (sortBy === 'az') return (a.title || '').localeCompare(b.title || '');
     if (sortBy === 'za') return (b.title || '').localeCompare(a.title || '');
-    if (sortBy === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
+    if (sortBy === 'oldest') return byDate('asc')(a, b);
     if (sortBy === 'views') return (b.views || 0) - (a.views || 0);
-    return new Date(b.created_at) - new Date(a.created_at); // 'newest' default
+    return byDate('desc')(a, b); // 'newest' default
   });
+  const formatUploadDate = (iso) =>
+    iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
+  const formatUploadTitle = (iso) => (iso ? new Date(iso).toLocaleString() : '');
   const totalViews = postedVideos.reduce((sum, v) => sum + (v.views || 0), 0);
   const totalLikes = postedVideos.reduce((sum, v) => sum + (v.likes || 0), 0);
 
@@ -347,6 +362,9 @@ export default function ChannelDetail({ channel, categories, channels, subscribe
                 </div>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.title}</div>
                 <StatusBadge status={v.resolved_status} statusMeta={STATUS_META} />
+                <div title={formatUploadTitle(v.uploaded_at)} style={{ fontSize: 11.5, color: c.textDim, width: 98, flexShrink: 0, textAlign: 'right' }}>
+                  {formatUploadDate(v.uploaded_at) || 'Not uploaded'}
+                </div>
                 <div style={{ fontSize: 11.5, color: c.textDim, display: 'flex', gap: 10, width: 130, flexShrink: 0, justifyContent: 'flex-end' }}>
                   {v.views != null && <span>👁 {v.views.toLocaleString()}</span>}
                   {v.comments != null && <span>💬 {v.comments.toLocaleString()}</span>}
@@ -370,7 +388,10 @@ export default function ChannelDetail({ channel, categories, channels, subscribe
                       Not uploaded yet
                     </div>
                   )}
-                  <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.title}</div>
+                  <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.title}</div>
+                  <div title={formatUploadTitle(v.uploaded_at)} style={{ fontSize: 11, color: c.textDim, marginBottom: 6 }}>
+                    {v.uploaded_at ? `Uploaded ${formatUploadDate(v.uploaded_at)}` : 'Not uploaded yet'}
+                  </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <StatusBadge status={v.resolved_status} statusMeta={STATUS_META} />
                     <span style={{ fontSize: 11, color: c.textDim, display: 'flex', gap: 8 }}>
