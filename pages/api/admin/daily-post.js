@@ -138,6 +138,7 @@ export default async function handler(req, res) {
         const categoryId = links[0].category_id;
 
         for (const slot of settings.post_times) {
+          let claimedSlot = null; // remembered so a failed upload can release it below
           try {
             const nextOccurrence = getNextOccurrenceUTC(settings.timezone, slot);
             const targetDateStr = getDateStringForInstant(settings.timezone, nextOccurrence);
@@ -150,6 +151,7 @@ export default async function handler(req, res) {
               continue;
             }
 
+            claimedSlot = { fire_date: targetDateStr, time_slot: slot };
             add(`Queuing for slot ${slot} ${settings.timezone} — will go live at ${nextOccurrence.toISOString()} (UTC)`);
             const youtubeVideoId = await uploadVideoForChannel({
               channel,
@@ -161,6 +163,18 @@ export default async function handler(req, res) {
             if (youtubeVideoId) add(`✓ Scheduled: https://youtube.com/watch?v=${youtubeVideoId}`);
           } catch (err) {
             add(`✗ Error scheduling slot ${slot} for ${channel.name}: ${err.message}`);
+            // Release the slot so a later run (or a manual re-run) can try it again.
+            // Without this, one failed attempt locks the slot and every re-run says
+            // "already queued — skipping" even though nothing was ever scheduled.
+            if (claimedSlot) {
+              await supabaseAdmin
+                .from('live_mode_fired_log')
+                .delete()
+                .eq('job_type', 'daily-post')
+                .eq('channel_id', channel.id)
+                .eq('fire_date', claimedSlot.fire_date)
+                .eq('time_slot', claimedSlot.time_slot);
+            }
           }
         }
       }
