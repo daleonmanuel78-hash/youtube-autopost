@@ -147,8 +147,14 @@ export default async function handler(req, res) {
               .from('live_mode_fired_log')
               .insert({ job_type: 'daily-post', channel_id: channel.id, fire_date: targetDateStr, time_slot: slot });
             if (queueClaimErr) {
-              add(`Slot ${slot} (next publish ${nextOccurrence.toISOString()}) already queued for this channel — skipping.`);
-              continue;
+              // 23505 = unique violation = this slot really was already queued.
+              // Any other error is a real problem and must be shown, not hidden
+              // behind a misleading "already queued" message.
+              if (queueClaimErr.code === '23505') {
+                add(`Slot ${slot} (next publish ${nextOccurrence.toISOString()}) already queued for this channel — skipping.`);
+                continue;
+              }
+              throw new Error(`Could not claim slot ${slot} (db error ${queueClaimErr.code || 'unknown'}): ${queueClaimErr.message}`);
             }
 
             claimedSlot = { fire_date: targetDateStr, time_slot: slot };
