@@ -288,6 +288,13 @@ export default function AdminPanel() {
         >
           {unlocking ? 'Checking…' : 'Unlock'}
         </button>
+        <button
+          type="button"
+          onClick={() => router.push(from ? `/channels/${from}` : '/')}
+          style={{ width: '100%', marginTop: 10, padding: 10, background: 'transparent', color: c.textDim, border: `1px solid ${c.border}`, borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}
+        >
+          ← Back {from ? 'to channel' : 'to channels'}
+        </button>
       </div>
     );
   }
