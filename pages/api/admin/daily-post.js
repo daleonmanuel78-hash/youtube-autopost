@@ -23,30 +23,30 @@ function buildMetadata(video, seo) {
   return { title, description, tags: video.original_tags || [] };
 }
 
-// Picks the next pending video for a channel's category, skipping anything
-// already claimed today for that channel (so a transient failure earlier
-// today doesn't get retried forever against the same doomed video).
+// Picks the next pending video for a channel's category.
+// Skips any video that ALREADY has a post_queue row for this channel (from any
+// day). The database allows only one queue row per video+channel, so a video
+// whose earlier attempt failed halfway (row left behind, video still "pending")
+// can never be claimed again — picking it again would fail forever and block
+// every video behind it. Such stuck videos are skipped here instead.
 async function pickVideoForChannel(channel, categoryId) {
-  const today = todayDateString();
-  const { data: alreadyClaimedToday } = await supabaseAdmin
-    .from('post_queue')
-    .select('video_id')
-    .eq('channel_id', channel.id)
-    .eq('scheduled_date', today);
-  const claimedIds = (alreadyClaimedToday || []).map((r) => r.video_id);
-
-  let videoQuery = supabaseAdmin
+  const { data: candidates } = await supabaseAdmin
     .from('videos')
     .select('*')
     .eq('category_id', categoryId)
     .eq('status', 'pending')
     .order('created_at', { ascending: true })
-    .limit(1);
-  if (claimedIds.length > 0) {
-    videoQuery = videoQuery.not('id', 'in', `(${claimedIds.join(',')})`);
-  }
-  const { data: videos } = await videoQuery;
-  return videos && videos[0];
+    .limit(100);
+  if (!candidates || candidates.length === 0) return null;
+
+  const { data: queued } = await supabaseAdmin
+    .from('post_queue')
+    .select('video_id')
+    .eq('channel_id', channel.id)
+    .in('video_id', candidates.map((v) => v.id));
+  const queuedIds = new Set((queued || []).map((r) => r.video_id));
+
+  return candidates.find((v) => !queuedIds.has(v.id)) || null;
 }
 
 // Uploads one video to YouTube for a channel, with the given status object
