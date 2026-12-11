@@ -88,4 +88,7 @@ const failed = statusCode !== 200 || log.some(isFatal) || (job.strict && log.som
 if (!failed && log.some(isItemFailure)) {
   console.log('Note: some items failed but will be retried on the next run. Run is not marked as failed.');
 }
-if (failed) process.exit(1);
+// Always exit explicitly. Open network connections (e.g. the database client's
+// websocket) can otherwise keep the process alive after the job is done, which
+// makes the GitHub run look "stuck" for hours even though the work has finished.
+process.exit(failed ? 1 : 0);
